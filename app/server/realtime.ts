@@ -158,8 +158,16 @@ export function setupRealtime(httpServer: Server) {
     // Gestisco solo /ws: gli altri upgrade (es. l'HMR di Vite in sviluppo) restano a chi li aspetta.
     httpServer.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
         const { pathname } = new URL(req.url ?? "/", "http://localhost");
-        if (pathname !== "/ws") return;
-        wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+        if (pathname === "/ws") {
+            wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+            return;
+        }
+        // Se nessun altro ascolta gli upgrade (in produzione non c'è Vite), chiudo subito:
+        // altrimenti la connessione resterebbe aperta per sempre.
+        if (httpServer.listenerCount("upgrade") === 1) {
+            socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+            socket.destroy();
+        }
     });
 
     wss.on("connection", (ws) => {

@@ -31,7 +31,13 @@ export function route<R extends Request = Request>(
 
 /** Errore Postgres 23505: violazione di un vincolo di unicità. */
 export function isUniqueViolation(error: unknown): boolean {
-    return typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+    // drizzle-orm avvolge l'errore di pg: il codice può stare sull'errore o nella sua causa.
+    for (let current = error, depth = 0; current && depth < 3; depth++) {
+        if (typeof current !== "object") return false;
+        if ("code" in current && current.code === "23505") return true;
+        current = "cause" in current ? current.cause : undefined;
+    }
+    return false;
 }
 
 /**
