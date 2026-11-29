@@ -37,14 +37,18 @@ describe("autenticazione del WebSocket", () => {
     it("non accetta più il token nella URL", async () => {
         const user = await registerUser(app, "Url");
         const ws = new WebSocket(`ws://127.0.0.1:${app.port}/ws?token=${user.token}`);
+        const received: string[] = [];
+        ws.on("message", (data) => received.push(String(data)));
         const code = await new Promise((resolve) => ws.on("close", resolve));
-        expect(code).toBe(1008);
-    });
+        // Trattato come chi non si autentica: nessun auth:ok e chiusura per timeout.
+        expect(code).toBe(4000);
+        expect(received.some((m) => m.includes("auth:ok"))).toBe(false);
+    }, 10_000);
 
-    it("chiude chi non si autentica entro 5 secondi", async () => {
+    it("chiude chi non si autentica entro 5 secondi con 4000 (non 1008: il client riprova)", async () => {
         const socket = connectSocket(app);
         const started = Date.now();
-        expect(await socket.closed).toBe(1008);
+        expect(await socket.closed).toBe(4000);
         expect(Date.now() - started).toBeGreaterThanOrEqual(4500);
     }, 10_000);
 

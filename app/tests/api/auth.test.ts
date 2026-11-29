@@ -43,6 +43,23 @@ describe("registrazione", () => {
     });
 });
 
+describe("email nel database", () => {
+    it("l'indice unico impedisce due account che differiscono solo per le maiuscole", async () => {
+        const user = await registerUser(app, "Indice");
+        const { sql } = await import("drizzle-orm");
+        await expect(
+            app.db.execute(
+                sql`insert into users (email, password, name) values (${user.email.toUpperCase()}, 'x', 'Doppio')`,
+            ),
+        ).rejects.toThrow();
+    });
+
+    it("i messaggi di validazione predefiniti sono in italiano", async () => {
+        const res = await app.http().post("/api/auth/register").send({}).expect(400);
+        expect(res.body.message).not.toMatch(/expected|required|invalid input/i);
+    });
+});
+
 describe("login", () => {
     it("accetta l'email con maiuscole diverse", async () => {
         const user = await registerUser(app, "Login");

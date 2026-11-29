@@ -47,6 +47,26 @@ describe("limiti di richieste", () => {
             .expect(200);
     });
 
+    it("un'email enorme non rompe il limitatore", async () => {
+        const res = await app
+            .http()
+            .post("/api/auth/login")
+            .send({ email: `${"a".repeat(90_000)}@esempio.it`, password: "x" });
+        expect(res.status).toBe(400);
+    });
+
+    it("il limite delle API è per utente, non per IP", async () => {
+        const busy = await registerUser(app, "Instancabile");
+        const calm = await registerUser(app, "Tranquillo");
+        let last = 0;
+        for (let i = 0; i < 301; i++) {
+            last = (await app.http().get("/api/workspaces").set(busy.auth)).status;
+        }
+        expect(last).toBe(429);
+        // Un'altra persona dallo stesso IP continua a lavorare.
+        await app.http().get("/api/workspaces").set(calm.auth).expect(200);
+    }, 60_000);
+
     it("i login riusciti non consumano il limite", async () => {
         const user = await registerUser(app, "Assiduo");
         for (let i = 0; i < 12; i++) {
