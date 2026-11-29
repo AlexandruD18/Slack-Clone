@@ -1,7 +1,12 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
 function getToken(): string | null {
-    return localStorage.getItem("token");
+    try {
+        return localStorage.getItem("token");
+    } catch {
+        // Storage bloccato (navigazione privata, permessi): nessuna sessione salvata.
+        return null;
+    }
 }
 
 /** Evento globale: il token non è più valido e l'utente va riportato al login. */
@@ -28,7 +33,7 @@ async function throwIfResNotOk(res: Response) {
     }
 }
 
-export async function apiRequest<T = any>(
+export async function apiRequest<T = unknown>(
     method: string,
     url: string,
     data?: unknown | undefined,

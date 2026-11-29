@@ -13,20 +13,25 @@ import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-    id: varchar("id", { length: 36 })
-        .primaryKey()
-        .default(sql`gen_random_uuid()`),
-    email: text("email").notNull().unique(),
-    password: text("password").notNull(),
-    name: text("name").notNull(),
-    avatar: text("avatar"),
-    // Unica fonte della presenza: "online" o "offline", aggiornata dal WebSocket.
-    status: text("status").default("offline").notNull(),
-    lastSeenAt: timestamp("last_seen_at"),
-    statusMessage: text("status_message"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const users = pgTable(
+    "users",
+    {
+        id: varchar("id", { length: 36 })
+            .primaryKey()
+            .default(sql`gen_random_uuid()`),
+        email: text("email").notNull().unique(),
+        password: text("password").notNull(),
+        name: text("name").notNull(),
+        avatar: text("avatar"),
+        // Unica fonte della presenza: "online" o "offline", aggiornata dal WebSocket.
+        status: text("status").default("offline").notNull(),
+        lastSeenAt: timestamp("last_seen_at"),
+        statusMessage: text("status_message"),
+        createdAt: timestamp("created_at").defaultNow().notNull(),
+    },
+    // L'app salva le email in minuscolo; l'indice lo garantisce anche per chi scrive a mano.
+    (t) => [uniqueIndex("users_email_lower_idx").on(sql`lower(${t.email})`)],
+);
 
 export const workspaces = pgTable("workspaces", {
     id: varchar("id", { length: 36 })
@@ -242,18 +247,6 @@ export const insertDirectMessageSchema = createInsertSchema(directMessages).omit
     createdAt: true,
 });
 
-// Auth schemas
-export const loginSchema = z.object({
-    email: z.string().email("Invalid email address"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
-});
-
-export const registerSchema = z.object({
-    email: z.string().email("Invalid email address"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
-    name: z.string().min(2, "Name must be at least 2 characters"),
-});
-
 // Types
 export type User = typeof users.$inferSelect;
 /** Utente senza hash della password: l'unica forma che lascia il server. */
@@ -278,8 +271,6 @@ export type WorkspaceInvite = typeof workspaceInvites.$inferSelect;
 export type WorkspaceRole = "owner" | "admin" | "member";
 /** Membro di un workspace come lo vede il client. */
 export type WorkspaceMemberWithUser = { user: PublicUser; role: string };
-export type LoginInput = z.infer<typeof loginSchema>;
-export type RegisterInput = z.infer<typeof registerSchema>;
 
 // Extended types with relations
 export type MessageWithSender = Message & { sender: PublicUser };
