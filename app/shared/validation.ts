@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+// Anche i messaggi predefiniti di zod (es. "campo obbligatorio") arrivano in italiano.
+z.config(z.locales.it());
+
 /**
  * Regole di validazione condivise tra client e server.
  * Il client le usa per i messaggi nei form, il server per rifiutare qualsiasi richiesta

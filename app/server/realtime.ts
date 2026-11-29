@@ -101,7 +101,18 @@ function onAuthenticated(ws: WebSocket, userId: string, userName: string) {
         return channel;
     }
 
+    // Al massimo 20 messaggi ogni 5 secondi per connessione: oltre li ignoro.
+    let windowStart = Date.now();
+    let messagesInWindow = 0;
+
     ws.on("message", async (data) => {
+        const now = Date.now();
+        if (now - windowStart > 5_000) {
+            windowStart = now;
+            messagesInWindow = 0;
+        }
+        if (++messagesInWindow > 20) return;
+
         const message = parseMessage(data);
         if (!message) return;
         try {
@@ -162,6 +173,8 @@ export function setupRealtime(httpServer: Server) {
             wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
             return;
         }
+        // Un client che chiude di colpo non deve far cadere il server.
+        socket.on("error", () => socket.destroy());
         // Se nessun altro ascolta gli upgrade (in produzione non c'è Vite), chiudo subito:
         // altrimenti la connessione resterebbe aperta per sempre.
         if (httpServer.listenerCount("upgrade") === 1) {
@@ -175,8 +188,9 @@ export function setupRealtime(httpServer: Server) {
         ws.on("pong", () => alive.set(ws, true));
         ws.on("error", (error) => logError("Connessione WebSocket", error));
 
+        // 4000 e non 1008: chi è solo lento non va mandato al login, il client riprova.
         const authTimer = setTimeout(
-            () => ws.close(1008, "Autenticazione mancante"),
+            () => ws.close(4000, "Autenticazione mancante"),
             AUTH_TIMEOUT_MS,
         );
 
@@ -194,6 +208,9 @@ export function setupRealtime(httpServer: Server) {
                     ws.close(1008, "Utente non trovato");
                     return;
                 }
+                // Il socket può essersi chiuso mentre aspettavo il database: in quel caso
+                // non lo registro, altrimenti l'utente resterebbe "online" per sempre.
+                if (ws.readyState !== WebSocket.OPEN) return;
                 onAuthenticated(ws, user.id, user.name);
             } catch (error) {
                 logError("Autenticazione WebSocket", error);

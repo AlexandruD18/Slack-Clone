@@ -25,7 +25,7 @@ app.use(
             ? {
                   directives: {
                       defaultSrc: ["'self'"],
-                      connectSrc: ["'self'", "ws:", "wss:"],
+                      connectSrc: ["'self'"],
                       imgSrc: ["'self'", "data:", "https:"],
                       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
                       fontSrc: ["'self'", "https://fonts.gstatic.com"],

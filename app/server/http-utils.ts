@@ -41,14 +41,26 @@ export function isUniqueViolation(error: unknown): boolean {
 }
 
 /**
- * Registra un errore senza i dettagli di Postgres: il campo `detail` di pg contiene
- * i valori della riga (per esempio l'email di un vincolo unico violato).
+ * Registra un errore senza dati personali.
+ * - drizzle-orm 0.45 mette nel messaggio la query con i parametri (email, hash, testi):
+ *   per i suoi errori registro solo la causa di Postgres.
+ * - di pg non registro il campo `detail`, che contiene i valori della riga.
  */
 export function logError(context: string, error: unknown) {
-    if (error instanceof Error) {
-        const code = "code" in error ? ` [${String(error.code)}]` : "";
-        console.error(`${context}: ${error.name}${code}: ${error.message}\n${error.stack ?? ""}`);
+    let current = error;
+    if (
+        current instanceof Error &&
+        current.name === "DrizzleQueryError" &&
+        "cause" in current &&
+        current.cause instanceof Error
+    ) {
+        current = current.cause;
+    }
+    if (current instanceof Error) {
+        const code = "code" in current ? ` [${String(current.code)}]` : "";
+        const stack = (current.stack ?? "").split("\n").slice(1).join("\n");
+        console.error(`${context}: ${current.name}${code}: ${current.message}\n${stack}`);
     } else {
-        console.error(`${context}:`, error);
+        console.error(`${context}: errore non standard`);
     }
 }

@@ -86,6 +86,12 @@ export function useMessageHistory<T extends HistoryMessage>(
      */
     const appendMessage = useCallback(
         (message: T) => {
+            const current = queryClient.getQueryData(queryKey);
+            if (!current) {
+                // Arrivato durante il primo caricamento: ricarico per non perderlo.
+                void queryClient.invalidateQueries({ queryKey });
+                return;
+            }
             queryClient.setQueryData<InfiniteData<T[], string | undefined>>(queryKey, (data) => {
                 if (!data || data.pages.some((page) => page.some((m) => m.id === message.id))) {
                     return data;

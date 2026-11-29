@@ -1,6 +1,7 @@
 import type { Express, Response } from "express";
 import { compare, hash } from "bcrypt";
 import { createHash, randomBytes } from "crypto";
+import type { AuthenticatedRequest as LimitedRequest } from "./auth";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { z } from "zod";
 import {
@@ -49,29 +50,62 @@ const limiterOptions = {
     skip: () => config.DISABLE_RATE_LIMITS && config.NODE_ENV !== "production",
 };
 
+const ipKey = (req: { ip?: string }) => ipKeyGenerator(req.ip ?? "");
+
+/** Chiave per utente: dietro lo stesso NAT (un'aula, un ufficio) ognuno ha il suo limite. */
+const userKey = (req: LimitedRequest) => (req.user ? `user:${req.user.id}` : ipKey(req));
+
 /**
  * Login: 10 tentativi falliti ogni 15 minuti per coppia IP + email.
  * Così chi indovina password su un account si ferma, ma un'aula dietro lo stesso
- * IP non resta bloccata per gli errori di una sola persona.
+ * IP non resta bloccata per gli errori di una sola persona. L'email entra nella chiave
+ * come hash di lunghezza fissa: una stringa enorme non occupa memoria.
  */
-const loginLimiter = rateLimit({
+const loginAccountLimiter = rateLimit({
     ...limiterOptions,
     windowMs: 15 * 60 * 1000,
     limit: 10,
     skipSuccessfulRequests: true,
     keyGenerator: (req) => {
         const email =
-            typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-        return `${ipKeyGenerator(req.ip ?? "")}:${email}`;
+            typeof req.body?.email === "string"
+                ? req.body.email.slice(0, 300).trim().toLowerCase()
+                : "";
+        const emailHash = createHash("sha256").update(email).digest("base64url").slice(0, 22);
+        return `${ipKey(req)}:${emailHash}`;
     },
 });
 
-/** Registrazioni e uso degli inviti: limiti larghi per un uso normale, stretti per i bot. */
-const signupLimiter = rateLimit({ ...limiterOptions, windowMs: 60 * 60 * 1000, limit: 30 });
-const inviteLimiter = rateLimit({ ...limiterOptions, windowMs: 15 * 60 * 1000, limit: 30 });
+/** Tetto per IP sui login falliti: ferma chi prova tante email diverse dallo stesso indirizzo. */
+const loginIpLimiter = rateLimit({
+    ...limiterOptions,
+    windowMs: 15 * 60 * 1000,
+    limit: 100,
+    skipSuccessfulRequests: true,
+    keyGenerator: ipKey,
+});
 
-/** Tetto generale sulle API autenticate. */
-const apiLimiter = rateLimit({ ...limiterOptions, windowMs: 60 * 1000, limit: 300 });
+/** Registrazioni per IP: larghe abbastanza per una classe che si iscrive insieme. */
+const signupLimiter = rateLimit({
+    ...limiterOptions,
+    windowMs: 60 * 60 * 1000,
+    limit: 100,
+    keyGenerator: ipKey,
+});
+
+/** Inviti e API autenticate: limiti per utente, non per IP. */
+const inviteLimiter = rateLimit({
+    ...limiterOptions,
+    windowMs: 15 * 60 * 1000,
+    limit: 30,
+    keyGenerator: (req) => userKey(req as LimitedRequest),
+});
+const apiLimiter = rateLimit({
+    ...limiterOptions,
+    windowMs: 60 * 1000,
+    limit: 300,
+    keyGenerator: (req) => userKey(req as LimitedRequest),
+});
 
 async function requireWorkspaceManager(workspaceId: string, userId: string) {
     const role = await storage.getWorkspaceRole(workspaceId, userId);
@@ -133,7 +167,8 @@ export function registerRoutes(app: Express) {
 
     app.post(
         "/api/auth/login",
-        loginLimiter,
+        loginIpLimiter,
+        loginAccountLimiter,
         route(async (req, res) => {
             const data = parseOrThrow(loginSchema, req.body);
             const user = await storage.getUserWithPasswordByEmail(data.email);

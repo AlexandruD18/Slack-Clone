@@ -13,20 +13,25 @@ import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-    id: varchar("id", { length: 36 })
-        .primaryKey()
-        .default(sql`gen_random_uuid()`),
-    email: text("email").notNull().unique(),
-    password: text("password").notNull(),
-    name: text("name").notNull(),
-    avatar: text("avatar"),
-    // Unica fonte della presenza: "online" o "offline", aggiornata dal WebSocket.
-    status: text("status").default("offline").notNull(),
-    lastSeenAt: timestamp("last_seen_at"),
-    statusMessage: text("status_message"),
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+export const users = pgTable(
+    "users",
+    {
+        id: varchar("id", { length: 36 })
+            .primaryKey()
+            .default(sql`gen_random_uuid()`),
+        email: text("email").notNull().unique(),
+        password: text("password").notNull(),
+        name: text("name").notNull(),
+        avatar: text("avatar"),
+        // Unica fonte della presenza: "online" o "offline", aggiornata dal WebSocket.
+        status: text("status").default("offline").notNull(),
+        lastSeenAt: timestamp("last_seen_at"),
+        statusMessage: text("status_message"),
+        createdAt: timestamp("created_at").defaultNow().notNull(),
+    },
+    // L'app salva le email in minuscolo; l'indice lo garantisce anche per chi scrive a mano.
+    (t) => [uniqueIndex("users_email_lower_idx").on(sql`lower(${t.email})`)],
+);
 
 export const workspaces = pgTable("workspaces", {
     id: varchar("id", { length: 36 })
